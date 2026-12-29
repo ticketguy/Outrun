@@ -12,6 +12,13 @@ env/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+*.secrets
+secrets/
 build/
 dist/
 *.egg-info/
