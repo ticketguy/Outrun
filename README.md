@@ -174,9 +174,31 @@ OUTRUN_TEST_DATABASE_URL="postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSW
 | **Observations (Append-Only)** | `POST /observations`, `GET /observations` (`as_of_received_at`, `latest_only`, `evidence_status`, `include_test_fixtures`), `GET /observations/{id}` |
 | **Global Events** | `POST /events`, `GET /events`, `GET /events/{id}`, `POST /events/{id}/entities` |
 | **Cross-Registry Search** | `GET /search?q=...&entity_types=...` |
+| **Autonomous Runtime & Discovery** | `GET /runtime/status`, `POST /runtime/seed-reference`, `GET /runtime/jobs`, `POST /runtime/jobs/{id}/run`, `POST /runtime/run-cycle`, `GET /runtime/runs`, `GET /discovery/candidates`, `POST /discovery/candidates/{id}/review` |
+| **Intelligence Query & Analytics** | `POST /intelligence/query`, `GET /intelligence/anomalies`, `POST /intelligence/events/{id}/analyze`, `GET /intelligence/analyses`, `GET /intelligence/analyses/{id}` |
+| **Interactive Console UI** | `GET /` (read-only live console for NL queries, source health, market spreads, events, and discovery logs) |
+
+## Autonomous intelligence sources (Phase 2)
+
+With `OUTRUN_AUTO_SEED_REFERENCE=true` and `OUTRUN_WORKER_ENABLED=true`, Outrun automatically seeds its canonical reference catalog and polls legitimate, authoritative sources on schedule:
+
+- **Active out of the box (no credentials required):**
+  - **Kraken Public API** (`job:kraken-market-ticker`) — live spot prices, bid/ask, 24h open & volume for BTC, ETH, SOL, PAXG (tokenized gold), EUR/USD, plus automatic USD spot pair discovery.
+  - **Coinbase Public Spot API** (`job:coinbase-spot`) — independent second venue for BTC/ETH/SOL enabling real cross-venue spread analysis.
+  - **European Central Bank FX Reference XML** (`job:ecb-fx-reference`) — official daily Euro FX reference rates + automatic ISO-4217 currency discovery.
+  - **U.S. Treasury Fiscal Data API** (`job:us-treasury-rates`) — official average interest rates on U.S. Treasury Bills, Notes, Bonds, and TIPS.
+  - **Federal Reserve & ECB Press Releases RSS** (`job:fed-press-events`, `job:ecb-press-events`) — official central bank events automatically classified, linked via explicit transmission hypotheses, and analyzed.
+  - **U.S. SEC EDGAR Company Registry** (`job:sec-edgar-discovery`) — official CIK reconciliation and automatic U.S. equity issuer/instrument discovery.
+- **Optional credential-gated providers** (report `credentials_required` cleanly until keys are set in `.env`):
+  - **FRED REST API** (`OUTRUN_FRED_API_KEY`) — DFF, DGS10, CPI, WTI, S&P 500, VIX.
+  - **Finnhub Equities API** (`OUTRUN_FINNHUB_API_KEY`) — live U.S. equity quotes (NVDA, AAPL, MSFT, JPM, XOM).
+
+## Performance & optional C++17 kernel
+
+See [`docs/performance.md`](docs/performance.md) for benchmark results (`python benchmarks/bench_market_stats.py`) comparing pure Python vs the optional zero-dependency C++17 kernel (`src/outrun/native/market_stats.cpp`).
 
 ## Current scope & roadmap
 
 - **Phase 1 (Implemented):** Canonical registry, PostgreSQL schema & Alembic migrations, append-only bi-temporal observations, sourced global events, FastAPI API, automated tests, and fixture demo.
-- **Phase 2 (Next):** Real external data ingestion adapters (market data feeds, economic calendars, central bank/macro series, and regulatory/event feeds) writing through Phase 1 provenance contracts.
-- **Phases 3–7 (Planned):** Market microstructure analytics, event transmission analysis, specialist analytical workflows, frontend/SDK/MCP access layer, and cross-market scenario intelligence.
+- **Phase 2 (Implemented):** Reference universe population, autonomous background ingestion runtime, real authoritative adapters, automatic entity discovery & ambiguity queue, event-to-market analysis pipeline, natural-language intelligence query engine, C++17 numerical kernel & benchmarks, and interactive read-only console.
+- **Phases 3–7 (Planned):** High-frequency order-book/derivative feeds, deeper historical econometric backtesting, pluggable LLM synthesis providers, public SDKs/MCP server, and cross-market scenario intelligence.

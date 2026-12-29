@@ -73,6 +73,17 @@ class Settings(BaseSettings):
     # Freshness threshold in seconds used to flag potentially stale observations explicitly.
     default_staleness_seconds: int = Field(default=300, ge=1)
 
+    # Phase 2 autonomous runtime settings
+    worker_enabled: bool = False
+    auto_seed_reference: bool = False
+    worker_tick_seconds: float = Field(default=5.0, ge=0.5, le=300.0)
+    http_user_agent: str = "OutrunIntelligence/0.2 (research@outrun.local)"
+    http_timeout_seconds: float = Field(default=12.0, ge=1.0, le=60.0)
+
+    # Optional external provider credentials (never hardcoded; leave unset if unused)
+    fred_api_key: SecretStr | None = Field(default=None)
+    finnhub_api_key: SecretStr | None = Field(default=None)
+
     def resolve_database_url(self) -> str | URL:
         """Resolve a SQLAlchemy connection target from configured environment variables.
 

@@ -405,3 +405,171 @@ class EventEntityRecord(Base):
     event: Mapped[EventRecord] = relationship("EventRecord", back_populates="entity_links")
 
     __table_args__ = (Index("ix_event_entities_entity", "entity_type", "entity_id"),)
+
+
+class IngestionJobRecord(Base):
+    """Persistent scheduled ingestion job definition and operational health state."""
+
+    __tablename__ = "ingestion_jobs"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    adapter_name: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    source_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("data_sources.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    interval_seconds: Mapped[int] = mapped_column(nullable=False, default=300)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    requires_credentials: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    credentials_configured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="idle", index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True, index=True)
+    consecutive_failures: Mapped[int] = mapped_column(nullable=False, default=0)
+    total_runs: Mapped[int] = mapped_column(nullable=False, default=0)
+    total_failures: Mapped[int] = mapped_column(nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+    source: Mapped[DataSourceRecord] = relationship("DataSourceRecord", lazy="joined")
+
+
+class IngestionRunRecord(Base):
+    """Immutable audit log for every executed ingestion job run."""
+
+    __tablename__ = "ingestion_runs"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    job_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("ingestion_jobs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("data_sources.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(nullable=True)
+    records_fetched: Mapped[int] = mapped_column(nullable=False, default=0)
+    records_created: Mapped[int] = mapped_column(nullable=False, default=0)
+    records_updated: Mapped[int] = mapped_column(nullable=False, default=0)
+    records_deduplicated: Mapped[int] = mapped_column(nullable=False, default=0)
+    discoveries_created: Mapped[int] = mapped_column(nullable=False, default=0)
+    events_processed: Mapped[int] = mapped_column(nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+
+
+class DiscoveryCandidateRecord(Base):
+    """Audit trail and review queue for automatically discovered entities and relationships."""
+
+    __tablename__ = "discovery_candidates"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    source_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("data_sources.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    external_identifier: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    proposed_canonical_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    proposed_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    resolution_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="needs_review", index=True
+    )
+    resolved_entity_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    confidence: Mapped[Decimal] = mapped_column(
+        ExactDecimal(5, 4), nullable=False, default=Decimal("0.5000")
+    )
+    ambiguity_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source_id",
+            "entity_type",
+            "external_identifier",
+            name="uq_discovery_candidates_source_type_ext",
+        ),
+    )
+
+
+class IntelligenceAnalysisRecord(Base):
+    """Traceable analytical output preserving facts, hypotheses, uncertainties, and reasoning."""
+
+    __tablename__ = "intelligence_analyses"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    analysis_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    subject_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    subject_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    trigger_event_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    question: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    epistemic_status: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="analytical_conclusion"
+    )
+    confidence: Mapped[Decimal] = mapped_column(
+        ExactDecimal(5, 4), nullable=False, default=Decimal("0.5000")
+    )
+    verified_facts: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, nullable=False, default=list
+    )
+    hypotheses: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, nullable=False, default=list
+    )
+    uncertainties: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    source_ids: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    reasoning_trace: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utc_now, index=True
+    )
+
+
+class EventReactionRecord(Base):
+    """Observed subsequent market reaction linked to an event (distinct from proven causation)."""
+
+    __tablename__ = "event_reactions"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    event_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    subject_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    metric: Mapped[str] = mapped_column(String(128), nullable=False)
+    baseline_observation_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("observations.id", ondelete="SET NULL"), nullable=True
+    )
+    reaction_observation_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("observations.id", ondelete="SET NULL"), nullable=True
+    )
+    baseline_value: Mapped[Decimal | None] = mapped_column(ExactDecimal(38, 18), nullable=True)
+    reaction_value: Mapped[Decimal | None] = mapped_column(ExactDecimal(38, 18), nullable=True)
+    pct_change: Mapped[Decimal | None] = mapped_column(ExactDecimal(20, 8), nullable=True)
+    window_hours: Mapped[int] = mapped_column(nullable=False, default=24)
+    epistemic_status: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="observed_fact"
+    )
+    historical_precedent: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    evaluated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utc_now, index=True
+    )
+
+    __table_args__ = (
+        Index("ix_event_reactions_subject", "subject_type", "subject_id"),
+    )
