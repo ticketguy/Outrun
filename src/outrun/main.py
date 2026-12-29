@@ -1,4 +1,4 @@
-"""FastAPI application factory and uvicorn entrypoint for Outrun."""
+"""FastAPI application factory, autonomous worker lifecycle, and uvicorn entrypoint."""
 
 from __future__ import annotations
 
@@ -16,16 +16,20 @@ from outrun.api.routers import (
     events_router,
     health_router,
     instruments_router,
+    intelligence_query_router,
     issuers_router,
     markets_router,
     observations_router,
+    runtime_router,
     search_router,
     sources_router,
+    ui_router,
     venues_router,
 )
 from outrun.config import Settings, get_settings
 from outrun.db.session import build_engine, build_session_factory
 from outrun.logging import configure_logging
+from outrun.runtime import AutonomousRuntime
 
 
 def create_app(
@@ -33,7 +37,7 @@ def create_app(
     *,
     engine: Engine | None = None,
 ) -> FastAPI:
-    """Build and configure the Outrun FastAPI application."""
+    """Build and configure the Outrun FastAPI application and optional autonomous runtime."""
 
     resolved_settings = settings or get_settings()
     configure_logging(level=resolved_settings.log_level, log_format=resolved_settings.log_format)
@@ -46,12 +50,18 @@ def create_app(
     )
     owns_engine = engine is None
     session_factory = build_session_factory(db_engine)
+    runtime = AutonomousRuntime(session_factory, resolved_settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if resolved_settings.worker_enabled:
+            await runtime.start()
+        elif resolved_settings.auto_seed_reference:
+            runtime.bootstrap_sync()
         try:
             yield
         finally:
+            await runtime.stop()
             if owns_engine:
                 db_engine.dispose()
 
@@ -59,9 +69,10 @@ def create_app(
         title=resolved_settings.app_name,
         version=__version__,
         description=(
-            "Read-only global financial and event intelligence core platform. "
-            "Combines the Universal Market Intelligence Network (UMIN) canonical registry "
-            "with provenance-tracked observations and global event intelligence."
+            "Read-only autonomous financial and global event intelligence platform. "
+            "Combines the Universal Market Intelligence Network (UMIN) canonical registry, "
+            "autonomous data ingestion, entity discovery, event-to-market analysis, and "
+            "evidence-grounded natural-language querying."
         ),
         docs_url="/docs",
         redoc_url="/redoc",
@@ -72,10 +83,12 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.engine = db_engine
     app.state.session_factory = session_factory
+    app.state.runtime = runtime
 
     register_middleware_and_error_handlers(app)
 
-    # Top-level health probe for load balancers and container orchestration.
+    # Read-only interactive intelligence console and top-level health probe.
+    app.include_router(ui_router)
     app.include_router(health_router)
 
     api_v1 = APIRouter(prefix=resolved_settings.api_prefix)
@@ -89,6 +102,8 @@ def create_app(
     api_v1.include_router(observations_router)
     api_v1.include_router(events_router)
     api_v1.include_router(search_router)
+    api_v1.include_router(runtime_router)
+    api_v1.include_router(intelligence_query_router)
     app.include_router(api_v1)
 
     return app

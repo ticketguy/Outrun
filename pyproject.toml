@@ -30,6 +30,7 @@ dev = [
 [project.scripts]
 outrun-api = "outrun.main:run"
 outrun-demo = "outrun.demo:main"
+outrun-worker = "outrun.runtime.worker:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

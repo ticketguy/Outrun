@@ -294,9 +294,12 @@ def main(argv: list[str] | None = None) -> int:
         from fastapi.testclient import TestClient
 
         settings = Settings(
+            _env_file=None,
             database_url="sqlite:///:memory:",
             environment="test",
             log_level="WARNING",
+            worker_enabled=False,
+            auto_seed_reference=False,
         )
         engine = build_engine(settings.resolve_database_url())
         Base.metadata.create_all(engine)
