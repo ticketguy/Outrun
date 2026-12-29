@@ -50,7 +50,14 @@ class AutonomousRuntime:
                 stats = populate_reference_universe(session)
                 seed_summary = stats.to_dict()
                 self.reference_seed_stats = seed_summary
-                logger.info("reference_universe_populated", extra=seed_summary)
+                logger.info(
+                    "reference_universe_populated",
+                    extra={
+                        "total_created": seed_summary["total_created"],
+                        "total_updated": seed_summary["total_updated"],
+                        "total_unchanged": seed_summary["total_unchanged"],
+                    },
+                )
 
             orchestrator = IngestionOrchestrator(session, self.settings)
             jobs = orchestrator.sync_jobs()

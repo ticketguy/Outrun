@@ -41,11 +41,14 @@ def client(db_engine: Engine) -> Iterator[TestClient]:
     """FastAPI TestClient backed by a fresh database engine."""
 
     settings = Settings(
+        _env_file=None,
         database_url=str(db_engine.url),
         environment="test",
         log_level="WARNING",
         log_format="json",
         default_staleness_seconds=300,
+        worker_enabled=False,
+        auto_seed_reference=False,
     )
     app = create_app(settings=settings, engine=db_engine)
     with TestClient(app) as test_client:
