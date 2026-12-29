@@ -64,15 +64,19 @@ python -m pip install -e ".[dev]"
 
 ### 2. Configure environment variables
 
-Copy the example environment file (contains local development defaults only, no real secrets):
+Copy the example environment file and set your own locally generated `POSTGRES_PASSWORD` in `.env` (which is ignored by Git):
 
 ```bash
 cp .env.example .env
+# Generate a local password and add it to POSTGRES_PASSWORD in .env:
+python3 -c "import secrets; print(secrets.token_urlsafe(24))"
 ```
+
+Docker Compose, Alembic, and the local API all read credentials from `.env` (or your shell environment) and refuse to start without a configured database password. You may alternatively set `OUTRUN_DATABASE_URL` directly when connecting to an external or managed PostgreSQL instance.
 
 ### 3. Start PostgreSQL
 
-Using Docker Compose:
+Using Docker Compose (requires `POSTGRES_PASSWORD` in `.env` or the environment):
 
 ```bash
 docker compose up -d postgres
@@ -149,10 +153,11 @@ pytest -v
 ruff check src tests alembic
 ```
 
-Run the full test suite against a real PostgreSQL instance:
+Run the full test suite against a local PostgreSQL instance using the `POSTGRES_PASSWORD` configured in your `.env`:
 
 ```bash
-OUTRUN_TEST_DATABASE_URL="postgresql+psycopg://outrun:outrun@localhost:5432/outrun" pytest -v
+set -a && source .env && set +a
+OUTRUN_TEST_DATABASE_URL="postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}" pytest -v
 ```
 
 ## Core API endpoints (`/api/v1`)

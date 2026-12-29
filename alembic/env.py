@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, pool
+from sqlalchemy.engine import URL
 
 from alembic import context
 from outrun.config import get_settings
@@ -18,23 +19,20 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
-def get_database_url() -> str:
-    """Resolve database URL preferring OUTRUN_DATABASE_URL over alembic.ini default."""
+def get_database_url() -> str | URL:
+    """Resolve database connection target from environment settings without hardcoded secrets."""
 
     settings = get_settings()
-    override = config.get_main_option("sqlalchemy.url")
-    # If OUTRUN_DATABASE_URL was explicitly set in env, Settings reflects it.
-    if settings.database_url:
-        return settings.database_url
-    return override
+    return settings.resolve_database_url()
 
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
 
     url = get_database_url()
+    rendered = url.render_as_string(hide_password=False) if isinstance(url, URL) else url
     context.configure(
-        url=url,
+        url=rendered,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -48,14 +46,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
 
-    configuration = config.get_section(config.config_ini_section) or {}
-    configuration["sqlalchemy.url"] = get_database_url()
-
-    connectable = engine_from_config(
-        configuration,
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    connectable = create_engine(get_database_url(), poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
         context.configure(

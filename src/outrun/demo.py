@@ -298,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
             environment="test",
             log_level="WARNING",
         )
-        engine = build_engine(settings.database_url)
+        engine = build_engine(settings.resolve_database_url())
         Base.metadata.create_all(engine)
         app = create_app(settings=settings, engine=engine)
         with TestClient(app) as client:

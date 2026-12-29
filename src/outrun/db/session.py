@@ -6,12 +6,13 @@ from collections.abc import Generator
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 
 def build_engine(
-    database_url: str,
+    database_url: str | URL,
     *,
     echo: bool = False,
     pool_size: int = 5,
@@ -19,15 +20,22 @@ def build_engine(
 ) -> Engine:
     """Create a configured SQLAlchemy engine for PostgreSQL or SQLite."""
 
+    url_str = (
+        database_url.render_as_string(hide_password=True)
+        if isinstance(database_url, URL)
+        else database_url
+    )
+    is_sqlite = url_str.startswith("sqlite")
+
     kwargs: dict[str, Any] = {
         "echo": echo,
         "future": True,
         "pool_pre_ping": True,
     }
 
-    if database_url.startswith("sqlite"):
+    if is_sqlite:
         kwargs["connect_args"] = {"check_same_thread": False}
-        if database_url in ("sqlite://", "sqlite:///:memory:"):
+        if url_str in ("sqlite://", "sqlite:///:memory:"):
             kwargs["poolclass"] = StaticPool
     else:
         kwargs["pool_size"] = pool_size
@@ -35,7 +43,7 @@ def build_engine(
 
     engine = create_engine(database_url, **kwargs)
 
-    if database_url.startswith("sqlite"):
+    if is_sqlite:
 
         @event.listens_for(engine, "connect")
         def _set_sqlite_pragma(dbapi_connection: Any, _connection_record: Any) -> None:

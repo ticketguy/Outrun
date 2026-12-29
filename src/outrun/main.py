@@ -39,7 +39,7 @@ def create_app(
     configure_logging(level=resolved_settings.log_level, log_format=resolved_settings.log_format)
 
     db_engine = engine or build_engine(
-        resolved_settings.database_url,
+        resolved_settings.resolve_database_url(),
         echo=resolved_settings.database_echo,
         pool_size=resolved_settings.database_pool_size,
         max_overflow=resolved_settings.database_max_overflow,
