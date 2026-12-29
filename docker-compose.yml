@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: outrun-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-outrun}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-outrun}
+      POSTGRES_DB: ${POSTGRES_DB:-outrun}
+    ports:
+      - "5432:5432"
+    volumes:
+      - outrun_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-outrun} -d ${POSTGRES_DB:-outrun}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: outrun-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OUTRUN_ENVIRONMENT: development
+      OUTRUN_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-outrun}:${POSTGRES_PASSWORD:-outrun}@postgres:5432/${POSTGRES_DB:-outrun}
+      OUTRUN_LOG_LEVEL: INFO
+      OUTRUN_LOG_FORMAT: json
+    ports:
+      - "8000:8000"
+
+volumes:
+  outrun_pgdata:
